@@ -52,6 +52,7 @@ public class ParvozSettingsActivity extends UniversalFragment {
 
     private static final int ID_PARTNER_SET = 40;
     private static final int ID_PARTNER_CLEAR = 41;
+    private static final int ID_PARTNER_SINCE = 42;
 
     private static final String[] LANGUAGES = {"o'zbek", "rus", "ingliz", "turk", "qozoq", "tojik", "arab"};
     private static final int[] LIMITS = {50, 100, 300, 500, 1000, 3000};
@@ -119,10 +120,12 @@ public class ParvozSettingsActivity extends UniversalFragment {
         items.add(UItem.asHeader("Sevgili chati"));
         String partnerName = partnerName();
         items.add(UItem.asButton(ID_PARTNER_SET, "Sevgili", partnerName == null ? "tanlanmagan" : partnerName));
+        int days = ParvozConfig.daysTogether();
+        items.add(UItem.asButton(ID_PARTNER_SINCE, "Boshlagan sana", days < 0 ? "belgilanmagan" : days + "-kun birga"));
         if (ParvozConfig.partnerId != 0) {
             items.add(UItem.asButton(ID_PARTNER_CLEAR, "Olib tashlash"));
         }
-        items.add(UItem.asShadow("Tanlangan chat ro'yxatda ❤ bilan belgilanadi va tepaga qadab qo'yiladi. O'sha chatning menyusida \"❤ Sog'indim\" va \"📍 Jonli joylashuv\" tugmalari chiqadi. Jonli joylashuv — Telegram'ning oddiy, ikki tomon ko'radigan va istalgan payt o'chiriladigan imkoniyati."));
+        items.add(UItem.asShadow("Tanlangan chat ro'yxatda ❤ bilan belgilanadi va tepaga qadab qo'yiladi. O'sha chatning menyusida \"❤ Sog'indim\" va \"📍 Jonli joylashuv\" tugmalari chiqadi, chat ochilganda esa necha kun birga ekaningiz ko'rinadi. Jonli joylashuv — Telegram'ning oddiy, ikki tomon ko'radigan va istalgan payt o'chiriladigan imkoniyati."));
 
         items.add(UItem.asHeader("Ommaviy yuklash"));
         items.add(UItem.asButton(ID_BULK_LIMIT, "Bir martada yuklash", ParvozConfig.bulkLimit + " ta"));
@@ -236,9 +239,26 @@ public class ParvozSettingsActivity extends UniversalFragment {
                 presentFragment(contacts);
                 return;
             }
+            case ID_PARTNER_SINCE: {
+                java.util.Calendar c = java.util.Calendar.getInstance();
+                if (ParvozConfig.partnerSince > 0) {
+                    c.setTimeInMillis(ParvozConfig.partnerSince);
+                }
+                android.app.DatePickerDialog dp = new android.app.DatePickerDialog(getParentActivity(), (view, year, month, day) -> {
+                    java.util.Calendar picked = java.util.Calendar.getInstance();
+                    picked.set(year, month, day, 0, 0, 0);
+                    picked.set(java.util.Calendar.MILLISECOND, 0);
+                    ParvozConfig.setPartnerSince(picked.getTimeInMillis());
+                    listView.adapter.update(true);
+                }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH));
+                dp.getDatePicker().setMaxDate(System.currentTimeMillis());
+                dp.show();
+                return;
+            }
             case ID_PARTNER_CLEAR: {
                 long old = ParvozConfig.partnerId;
                 ParvozConfig.setPartner(0);
+                ParvozConfig.setPartnerSince(0);
                 if (old != 0) {
                     try {
                         MessagesController.getInstance(currentAccount).pinDialog(old, false, null, 0);

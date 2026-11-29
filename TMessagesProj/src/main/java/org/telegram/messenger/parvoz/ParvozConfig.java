@@ -55,6 +55,7 @@ public final class ParvozConfig {
 
     // Sevgili chati (roziliq asosida — ikki tomon ham oddiy Telegram chatini ko'radi)
     public static volatile long partnerId;
+    public static volatile long partnerSince; // boshlagan sana, millis (0 = o'rnatilmagan)
 
     private static volatile boolean loaded;
 
@@ -90,6 +91,7 @@ public final class ParvozConfig {
             aiLanguage = p.getString("ai_language", "o'zbek");
             bulkLimit = p.getInt("bulk_limit", 300);
             partnerId = p.getLong("partner_id", 0);
+            partnerSince = p.getLong("partner_since", 0);
             loaded = true;
         }
     }
@@ -186,6 +188,25 @@ public final class ParvozConfig {
         load();
         partnerId = dialogId;
         prefs().edit().putLong("partner_id", dialogId).apply();
+    }
+
+    public static void setPartnerSince(long millis) {
+        load();
+        partnerSince = millis;
+        prefs().edit().putLong("partner_since", millis).apply();
+    }
+
+    /** Birga bo'lgan kunlar soni, yoki -1 (sana yo'q). */
+    public static int daysTogether() {
+        load();
+        if (partnerSince <= 0) {
+            return -1;
+        }
+        long diff = System.currentTimeMillis() - partnerSince;
+        if (diff < 0) {
+            return 0;
+        }
+        return (int) (diff / 86_400_000L) + 1;
     }
 
     public static void setBulkLimit(int value) {

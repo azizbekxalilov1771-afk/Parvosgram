@@ -1305,6 +1305,8 @@ public class ChatActivity extends BaseFragment implements
     // Parvoz
     public final static int OPTION_PARVOZ_AI_TRANSLATE = 1771;
     public final static int OPTION_PARVOZ_AI_REPLY = 1772;
+    public final static int OPTION_PARVOZ_AI_IMAGE = 1773;
+    public final static int OPTION_PARVOZ_AI_POLISH = 1774;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -4449,6 +4451,10 @@ public class ChatActivity extends BaseFragment implements
                 headerItem.lazilyAddSubItem(parvoz_love_miss, R.drawable.msg_fave, "❤ Sog'indim");
                 if (currentEncryptedChat == null) {
                     headerItem.lazilyAddSubItem(parvoz_live_location, R.drawable.msg_location, "📍 Jonli joylashuv");
+                }
+                final int parvozDays = org.telegram.messenger.parvoz.ParvozConfig.daysTogether();
+                if (parvozDays >= 0 && getParentActivity() != null) {
+                    android.widget.Toast.makeText(getParentActivity(), "❤ " + parvozDays + "-kun birgamiz", android.widget.Toast.LENGTH_SHORT).show();
                 }
             }
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
@@ -35476,6 +35482,19 @@ public class ChatActivity extends BaseFragment implements
                 });
                 break;
             }
+            case OPTION_PARVOZ_AI_POLISH: {
+                org.telegram.messenger.parvoz.ParvozAI.onPolishAction(this, selectedObject, parvozText -> {
+                    if (chatActivityEnterView != null) {
+                        chatActivityEnterView.setFieldText(parvozText);
+                        chatActivityEnterView.openKeyboard();
+                    }
+                });
+                break;
+            }
+            case OPTION_PARVOZ_AI_IMAGE: {
+                org.telegram.messenger.parvoz.ParvozAI.onImageAction(this, currentAccount, selectedObject);
+                break;
+            }
         }
         selectedObject = null;
         selectedObjectGroup = null;
@@ -47279,18 +47298,31 @@ public class ChatActivity extends BaseFragment implements
         }
 
         // Parvoz: AI amallari
-        if (type != -1 && type != 0 && chatMode != MODE_SCHEDULED && org.telegram.messenger.parvoz.ParvozAI.canUseOn(selectedObject)) {
+        if (type != -1 && type != 0 && chatMode != MODE_SCHEDULED) {
             int insertAt = options.indexOf(OPTION_DELETE);
             if (insertAt < 0) {
                 insertAt = options.size();
             }
-            items.add(insertAt, "AI: tarjima");
-            options.add(insertAt, OPTION_PARVOZ_AI_TRANSLATE);
-            icons.add(insertAt, R.drawable.msg_translate);
-            if (!selectedObject.isOutOwner() && chatActivityEnterView != null && (currentChat == null || ChatObject.canSendMessages(currentChat))) {
-                items.add(insertAt + 1, "AI: javob taklifi");
-                options.add(insertAt + 1, OPTION_PARVOZ_AI_REPLY);
-                icons.add(insertAt + 1, R.drawable.msg_bot);
+            if (org.telegram.messenger.parvoz.ParvozAI.canUseOn(selectedObject)) {
+                items.add(insertAt, "AI: tarjima");
+                options.add(insertAt, OPTION_PARVOZ_AI_TRANSLATE);
+                icons.add(insertAt, R.drawable.msg_translate);
+                insertAt++;
+                items.add(insertAt, "AI: husnixat");
+                options.add(insertAt, OPTION_PARVOZ_AI_POLISH);
+                icons.add(insertAt, R.drawable.msg_edit);
+                insertAt++;
+                if (!selectedObject.isOutOwner() && chatActivityEnterView != null && (currentChat == null || ChatObject.canSendMessages(currentChat))) {
+                    items.add(insertAt, "AI: javob taklifi");
+                    options.add(insertAt, OPTION_PARVOZ_AI_REPLY);
+                    icons.add(insertAt, R.drawable.msg_bot);
+                    insertAt++;
+                }
+            }
+            if (org.telegram.messenger.parvoz.ParvozAI.canUseImage(selectedObject)) {
+                items.add(insertAt, "AI: rasmdagi matn");
+                options.add(insertAt, OPTION_PARVOZ_AI_IMAGE);
+                icons.add(insertAt, R.drawable.msg_photos);
             }
         }
     }

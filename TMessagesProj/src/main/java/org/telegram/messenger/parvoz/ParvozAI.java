@@ -7,10 +7,12 @@ package org.telegram.messenger.parvoz;
 
 import android.app.Activity;
 import android.text.TextUtils;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -22,6 +24,8 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ParvozSettingsActivity;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -61,6 +65,10 @@ public final class ParvozAI {
 
     public static boolean canUseOn(MessageObject msg) {
         return msg != null && msg.messageOwner != null && msg.messageOwner.action == null && !msg.isSponsored() && getMessageText(msg) != null;
+    }
+
+    public static boolean canUseImage(MessageObject msg) {
+        return msg != null && msg.messageOwner != null && !msg.isSponsored() && msg.isPhoto();
     }
 
     // ------------------------------------------------------------------ UI
@@ -110,6 +118,109 @@ public final class ParvozAI {
                 showReplies(fragment, result, insertText);
             } else {
                 showText(fragment, "AI tarjima", result);
+            }
+        });
+    }
+
+    /** Xabar menyusidagi "AI: husnixat" — matnni imlo/uslub jihatidan tozalab qayta yozadi. */
+    public static void onPolishAction(BaseFragment fragment, MessageObject msg, Utilities.Callback<String> insertText) {
+        final String text = getMessageText(msg);
+        if (fragment == null || fragment.getParentActivity() == null || text == null) {
+            return;
+        }
+        if (!ensureKey(fragment)) {
+            return;
+        }
+        final String system = "Sen matn muharririsan. Berilgan xabarni imlo va uslub jihatidan tozalab, tabiiy va chiroyli qilib qayta yoz. "
+                + "Matnning tilini va ma'nosini saqla, yangi ma'lumot qo'shma. Faqat tahrirlangan matnni qaytar, izoh yozma.";
+        final Activity activity = fragment.getParentActivity();
+        final AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER);
+        final boolean[] cancelled = new boolean[1];
+        progress.setOnCancelListener(d -> cancelled[0] = true);
+        progress.showDelayed(150);
+        request(system, text, (result, error) -> {
+            try {
+                progress.dismiss();
+            } catch (Throwable ignore) {
+            }
+            if (cancelled[0] || fragment.getParentActivity() == null) {
+                return;
+            }
+            if (error != null) {
+                showError(fragment, error);
+                return;
+            }
+            showPolished(fragment, result, insertText);
+        });
+    }
+
+    private static void showPolished(BaseFragment fragment, String result, Utilities.Callback<String> insertText) {
+        if (fragment.getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
+        builder.setTitle("AI husnixat");
+        builder.setMessage(result);
+        builder.setPositiveButton("Yozish maydoniga", (dialog, which) -> {
+            if (insertText != null) {
+                insertText.run(result);
+            }
+        });
+        builder.setNeutralButton("Nusxa olish", (dialog, which) -> AndroidUtilities.addToClipboard(result));
+        builder.setNegativeButton("Yopish", null);
+        fragment.showDialog(builder.create());
+    }
+
+    /** Xabar menyusidagi "AI: rasmdagi matn" — rasmni o'qib, matnni ajratib tarjima qiladi. */
+    public static void onImageAction(BaseFragment fragment, int account, MessageObject msg) {
+        if (fragment == null || fragment.getParentActivity() == null || msg == null) {
+            return;
+        }
+        if (!ensureKey(fragment)) {
+            return;
+        }
+        File file = null;
+        try {
+            if (!TextUtils.isEmpty(msg.messageOwner.attachPath)) {
+                File f = new File(msg.messageOwner.attachPath);
+                if (f.exists() && f.length() > 0) {
+                    file = f;
+                }
+            }
+            if (file == null) {
+                File f = FileLoader.getInstance(account).getPathToMessage(msg.messageOwner);
+                if (f != null && f.exists() && f.length() > 0) {
+                    file = f;
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        if (file == null) {
+            showText(fragment, "AI rasm", "Rasm hali telefonga yuklanmagan. Avval rasmni ochib, keyin qayta urinib ko'ring.");
+            return;
+        }
+        final File imageFile = file;
+        final String language = ParvozConfig.aiLanguage;
+        final String system = "Sen rasmlardan matn ajratuvchi yordamchisan. Rasmda matn bo'lsa, uni o'qib ber va keyin " + language
+                + " tiliga tarjima qil. Matn bo'lmasa, rasmda nima tasvirlanganini " + language + " tilida qisqa aytib ber. Faqat natijani qaytar.";
+        final Activity activity = fragment.getParentActivity();
+        final AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER);
+        final boolean[] cancelled = new boolean[1];
+        progress.setOnCancelListener(d -> cancelled[0] = true);
+        progress.showDelayed(150);
+        requestImage(system, "Rasmni tahlil qil.", imageFile, (result, error) -> {
+            try {
+                progress.dismiss();
+            } catch (Throwable ignore) {
+            }
+            if (cancelled[0] || fragment.getParentActivity() == null) {
+                return;
+            }
+            if (error != null) {
+                showError(fragment, error);
+            } else {
+                showText(fragment, "AI rasm", result);
             }
         });
     }
@@ -343,6 +454,99 @@ public final class ParvozAI {
             final String finalError = error;
             AndroidUtilities.runOnUIThread(() -> callback.onResult(finalResult, finalError));
         });
+    }
+
+    /** Rasm bilan so'rov (ko'p modalli). */
+    public static void requestImage(String systemInstruction, String userText, File imageFile, ResultCallback callback) {
+        ParvozConfig.load();
+        final boolean groq = ParvozConfig.isGroq();
+        final String key = groq ? ParvozConfig.groqKey : ParvozConfig.aiKey;
+        final String model = groq
+                ? (TextUtils.isEmpty(ParvozConfig.groqModel) ? ParvozConfig.DEFAULT_GROQ_MODEL : ParvozConfig.groqModel)
+                : (TextUtils.isEmpty(ParvozConfig.aiModel) ? ParvozConfig.DEFAULT_AI_MODEL : ParvozConfig.aiModel);
+        Utilities.globalQueue.postRunnable(() -> {
+            String result = null;
+            String error = null;
+            HttpURLConnection connection = null;
+            try {
+                String base64 = readFileBase64(imageFile);
+                final String mime = "image/jpeg";
+                URL url;
+                JSONObject body = new JSONObject();
+                if (groq) {
+                    JSONArray messages = new JSONArray();
+                    if (!TextUtils.isEmpty(systemInstruction)) {
+                        messages.put(new JSONObject().put("role", "system").put("content", systemInstruction));
+                    }
+                    JSONArray parts = new JSONArray();
+                    parts.put(new JSONObject().put("type", "text").put("text", userText));
+                    parts.put(new JSONObject().put("type", "image_url").put("image_url",
+                            new JSONObject().put("url", "data:" + mime + ";base64," + base64)));
+                    messages.put(new JSONObject().put("role", "user").put("content", parts));
+                    body.put("model", model);
+                    body.put("messages", messages);
+                    url = new URL(GROQ_ENDPOINT);
+                } else {
+                    if (!TextUtils.isEmpty(systemInstruction)) {
+                        body.put("systemInstruction", new JSONObject().put("parts",
+                                new JSONArray().put(new JSONObject().put("text", systemInstruction))));
+                    }
+                    JSONArray parts = new JSONArray();
+                    parts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", base64)));
+                    parts.put(new JSONObject().put("text", userText));
+                    JSONObject content = new JSONObject().put("role", "user").put("parts", parts);
+                    body.put("contents", new JSONArray().put(content));
+                    url = new URL(ENDPOINT + URLEncoder.encode(model, "UTF-8") + ":generateContent");
+                }
+
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(90000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (groq) {
+                    connection.setRequestProperty("Authorization", "Bearer " + key);
+                } else {
+                    connection.setRequestProperty("x-goog-api-key", key);
+                }
+                try (OutputStream os = connection.getOutputStream()) {
+                    os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int code = connection.getResponseCode();
+                InputStream is = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
+                String response = readAll(is);
+                if (code < 200 || code >= 300) {
+                    error = describeError(code, response, model, groq);
+                } else {
+                    result = groq ? parseGroq(response) : parseText(response);
+                    if (TextUtils.isEmpty(result)) {
+                        error = "AI bo'sh javob qaytardi.";
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+                error = "Ulanib bo'lmadi: " + e.getMessage();
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
+            }
+            final String finalResult = result == null ? null : result.trim();
+            final String finalError = error;
+            AndroidUtilities.runOnUIThread(() -> callback.onResult(finalResult, finalError));
+        });
+    }
+
+    private static String readFileBase64(File file) throws Exception {
+        try (InputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[16384];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        }
     }
 
     private static String parseGroq(String response) throws Exception {
