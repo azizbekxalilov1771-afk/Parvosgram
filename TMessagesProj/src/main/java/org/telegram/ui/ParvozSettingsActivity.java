@@ -244,7 +244,7 @@ public class ParvozSettingsActivity extends UniversalFragment {
                 if (ParvozConfig.partnerSince > 0) {
                     c.setTimeInMillis(ParvozConfig.partnerSince);
                 }
-                android.app.DatePickerDialog dp = new android.app.DatePickerDialog(getParentActivity(), (view, year, month, day) -> {
+                android.app.DatePickerDialog dp = new android.app.DatePickerDialog(getParentActivity(), (picker, year, month, day) -> {
                     java.util.Calendar picked = java.util.Calendar.getInstance();
                     picked.set(year, month, day, 0, 0, 0);
                     picked.set(java.util.Calendar.MILLISECOND, 0);
