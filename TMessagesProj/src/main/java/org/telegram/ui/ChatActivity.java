@@ -1739,6 +1739,8 @@ public class ChatActivity extends BaseFragment implements
     // Parvoz
     private final static int parvoz_ai_summary = 1771;
     private final static int parvoz_download_all = 1772;
+    private final static int parvoz_love_miss = 1773;
+    private final static int parvoz_live_location = 1774;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -3807,6 +3809,14 @@ public class ChatActivity extends BaseFragment implements
                     org.telegram.messenger.parvoz.ParvozAI.summarizeChat(ChatActivity.this, currentAccount, messages);
                 } else if (id == parvoz_download_all) {
                     org.telegram.messenger.parvoz.ParvozDownloader.start(ChatActivity.this, currentAccount, dialog_id, isPeerNoForwards());
+                } else if (id == parvoz_love_miss) {
+                    getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("❤️", dialog_id));
+                } else if (id == parvoz_live_location) {
+                    if (AndroidUtilities.isMapsInstalled(ChatActivity.this)) {
+                        LocationActivity locationFragment = new LocationActivity(LocationActivity.LOCATION_TYPE_SEND_WITH_LIVE);
+                        locationFragment.setDelegate(ChatActivity.this);
+                        presentFragment(locationFragment);
+                    }
                 } else if (id == share) {
                     share();
                 } else if (id == open_direct) {
@@ -4433,6 +4443,13 @@ public class ChatActivity extends BaseFragment implements
             headerItem.lazilyAddSubItem(parvoz_ai_summary, R.drawable.msg_bot, "AI: chat xulosasi");
             if (currentEncryptedChat == null) {
                 headerItem.lazilyAddSubItem(parvoz_download_all, R.drawable.msg_download, "Barcha mediani yuklash");
+            }
+            // Sevgigram: sevgili chati tugmalari
+            if (org.telegram.messenger.parvoz.ParvozConfig.isPartner(dialog_id)) {
+                headerItem.lazilyAddSubItem(parvoz_love_miss, R.drawable.msg_fave, "❤ Sog'indim");
+                if (currentEncryptedChat == null) {
+                    headerItem.lazilyAddSubItem(parvoz_live_location, R.drawable.msg_location, "📍 Jonli joylashuv");
+                }
             }
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));

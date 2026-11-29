@@ -6,6 +6,7 @@
 package org.telegram.ui;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -15,8 +16,11 @@ import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.parvoz.ParvozConfig;
 import org.telegram.messenger.parvoz.ParvozDeleted;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -39,11 +43,15 @@ public class ParvozSettingsActivity extends UniversalFragment {
     private static final int ID_ANTI_DELETE = 10;
     private static final int ID_CLEAR_MARKS = 11;
 
+    private static final int ID_AI_PROVIDER = 19;
     private static final int ID_AI_KEY = 20;
     private static final int ID_AI_MODEL = 21;
     private static final int ID_AI_LANGUAGE = 22;
 
     private static final int ID_BULK_LIMIT = 30;
+
+    private static final int ID_PARTNER_SET = 40;
+    private static final int ID_PARTNER_CLEAR = 41;
 
     private static final String[] LANGUAGES = {"o'zbek", "rus", "ingliz", "turk", "qozoq", "tojik", "arab"};
     private static final int[] LIMITS = {50, 100, 300, 500, 1000, 3000};
@@ -95,11 +103,26 @@ public class ParvozSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_CLEAR_MARKS, "\"O'chirildi\" belgilarini tozalash", String.valueOf(ParvozDeleted.count(currentAccount))));
         items.add(UItem.asShadow("Suhbatdosh o'chirgan xabarlar chatdan yo'qolmaydi va vaqti yonida \"o'chirildi\" deb ko'rinadi. Rasm va videolar telefoningizga oldindan yuklangan bo'lsa, ular ham qoladi. Maxfiy chatlar va o'zi o'chadigan xabarlarga ta'sir qilmaydi."));
 
-        items.add(UItem.asHeader("AI yordamchi (Gemini)"));
-        items.add(UItem.asButton(ID_AI_KEY, "AI kaliti", TextUtils.isEmpty(ParvozConfig.aiKey) ? "kiritilmagan" : mask(ParvozConfig.aiKey)));
-        items.add(UItem.asButton(ID_AI_MODEL, "AI modeli", ParvozConfig.aiModel));
+        boolean groq = ParvozConfig.isGroq();
+        items.add(UItem.asHeader("AI yordamchi"));
+        items.add(UItem.asButton(ID_AI_PROVIDER, "Provayder", groq ? "Groq" : "Google Gemini"));
+        if (groq) {
+            items.add(UItem.asButton(ID_AI_KEY, "Groq kaliti", TextUtils.isEmpty(ParvozConfig.groqKey) ? "kiritilmagan" : mask(ParvozConfig.groqKey)));
+            items.add(UItem.asButton(ID_AI_MODEL, "Groq modeli", ParvozConfig.groqModel));
+        } else {
+            items.add(UItem.asButton(ID_AI_KEY, "Gemini kaliti", TextUtils.isEmpty(ParvozConfig.aiKey) ? "kiritilmagan" : mask(ParvozConfig.aiKey)));
+            items.add(UItem.asButton(ID_AI_MODEL, "Gemini modeli", ParvozConfig.aiModel));
+        }
         items.add(UItem.asButton(ID_AI_LANGUAGE, "Javob tili", ParvozConfig.aiLanguage));
-        items.add(UItem.asShadow("Bepul kalitni aistudio.google.com/apikey sahifasidan oling. Xabar matni faqat siz AI bandini bosganingizda Google serveriga yuboriladi. Xabar ustiga bosib turing → \"AI: tarjima\" yoki \"AI: javob taklifi\"; chat menyusi → \"AI: chat xulosasi\"."));
+        items.add(UItem.asShadow("Bepul kalit: Gemini uchun aistudio.google.com/apikey, Groq uchun console.groq.com/keys. Xabar matni faqat siz AI bandini bosganingizda provayder serveriga yuboriladi. Xabar ustiga bosib turing → \"AI: tarjima\" yoki \"AI: javob taklifi\"; chat menyusi → \"AI: chat xulosasi\"."));
+
+        items.add(UItem.asHeader("Sevgili chati"));
+        String partnerName = partnerName();
+        items.add(UItem.asButton(ID_PARTNER_SET, "Sevgili", partnerName == null ? "tanlanmagan" : partnerName));
+        if (ParvozConfig.partnerId != 0) {
+            items.add(UItem.asButton(ID_PARTNER_CLEAR, "Olib tashlash"));
+        }
+        items.add(UItem.asShadow("Tanlangan chat ro'yxatda ❤ bilan belgilanadi va tepaga qadab qo'yiladi. O'sha chatning menyusida \"❤ Sog'indim\" va \"📍 Jonli joylashuv\" tugmalari chiqadi. Jonli joylashuv — Telegram'ning oddiy, ikki tomon ko'radigan va istalgan payt o'chiriladigan imkoniyati."));
 
         items.add(UItem.asHeader("Ommaviy yuklash"));
         items.add(UItem.asButton(ID_BULK_LIMIT, "Bir martada yuklash", ParvozConfig.bulkLimit + " ta"));
@@ -148,11 +171,31 @@ public class ParvozSettingsActivity extends UniversalFragment {
                 showDialog(builder.create());
                 return;
             }
+            case ID_AI_PROVIDER: {
+                CharSequence[] names = {"Google Gemini", "Groq"};
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("AI provayderi");
+                builder.setItems(names, (dialog, which) -> {
+                    ParvozConfig.setString("ai_provider", which == 1 ? ParvozConfig.PROVIDER_GROQ : ParvozConfig.PROVIDER_GEMINI);
+                    listView.adapter.update(true);
+                });
+                builder.setNegativeButton("Bekor qilish", null);
+                showDialog(builder.create());
+                return;
+            }
             case ID_AI_KEY:
-                showInput("AI kaliti", "AIza…", ParvozConfig.aiKey, true, value -> ParvozConfig.setString("ai_key", value.trim()));
+                if (ParvozConfig.isGroq()) {
+                    showInput("Groq kaliti", "gsk_…", ParvozConfig.groqKey, true, value -> ParvozConfig.setString("groq_key", value.trim()));
+                } else {
+                    showInput("Gemini kaliti", "AIza…", ParvozConfig.aiKey, true, value -> ParvozConfig.setString("ai_key", value.trim()));
+                }
                 return;
             case ID_AI_MODEL:
-                showInput("AI modeli", ParvozConfig.DEFAULT_AI_MODEL, ParvozConfig.aiModel, false, value -> ParvozConfig.setString("ai_model", value.trim()));
+                if (ParvozConfig.isGroq()) {
+                    showInput("Groq modeli", ParvozConfig.DEFAULT_GROQ_MODEL, ParvozConfig.groqModel, false, value -> ParvozConfig.setString("groq_model", value.trim()));
+                } else {
+                    showInput("Gemini modeli", ParvozConfig.DEFAULT_AI_MODEL, ParvozConfig.aiModel, false, value -> ParvozConfig.setString("ai_model", value.trim()));
+                }
                 return;
             case ID_AI_LANGUAGE: {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
@@ -180,10 +223,54 @@ public class ParvozSettingsActivity extends UniversalFragment {
                 showDialog(builder.create());
                 return;
             }
+            case ID_PARTNER_SET: {
+                Bundle args = new Bundle();
+                args.putBoolean("onlyUsers", true);
+                args.putBoolean("returnAsResult", true);
+                ContactsActivity contacts = new ContactsActivity(args);
+                contacts.setDelegate((user, param, activity) -> {
+                    if (user != null) {
+                        setPartner(user.id);
+                    }
+                });
+                presentFragment(contacts);
+                return;
+            }
+            case ID_PARTNER_CLEAR: {
+                long old = ParvozConfig.partnerId;
+                ParvozConfig.setPartner(0);
+                if (old != 0) {
+                    try {
+                        MessagesController.getInstance(currentAccount).pinDialog(old, false, null, 0);
+                    } catch (Throwable ignore) {
+                    }
+                }
+                break;
+            }
             default:
                 return;
         }
         listView.adapter.update(true);
+    }
+
+    private void setPartner(long userId) {
+        ParvozConfig.setPartner(userId);
+        try {
+            MessagesController.getInstance(currentAccount).pinDialog(userId, true, null, 0);
+        } catch (Throwable ignore) {
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
+
+    private String partnerName() {
+        if (ParvozConfig.partnerId == 0) {
+            return null;
+        }
+        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(ParvozConfig.partnerId);
+        String name = user != null ? UserObject.getUserName(user) : null;
+        return TextUtils.isEmpty(name) ? "Tanlangan" : name;
     }
 
     private interface ValueCallback {

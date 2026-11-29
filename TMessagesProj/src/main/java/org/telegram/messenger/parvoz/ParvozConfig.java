@@ -19,10 +19,16 @@ import org.telegram.messenger.MessagesController;
  */
 public final class ParvozConfig {
 
-    public static final String APP_NAME = "Parvoz";
+    public static final String APP_NAME = "Sevgigram";
+
+    // AI provayderlari
+    public static final String PROVIDER_GEMINI = "gemini";
+    public static final String PROVIDER_GROQ = "groq";
 
     /** Gemini modeli (sozlamalardan o'zgartirish mumkin). */
     public static final String DEFAULT_AI_MODEL = "gemini-3.8-flash";
+    /** Groq modeli (sozlamalardan o'zgartirish mumkin). */
+    public static final String DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
 
     /** "Blue" va "Dark Blue" mavzulari uchun standart firuza accent (Theme.java dagi id). */
     public static final int DEFAULT_ACCENT_ID = 1;
@@ -37,12 +43,18 @@ public final class ParvozConfig {
     public static volatile boolean antiDelete;
 
     // AI yordamchi
+    public static volatile String aiProvider;
     public static volatile String aiKey;
     public static volatile String aiModel;
+    public static volatile String groqKey;
+    public static volatile String groqModel;
     public static volatile String aiLanguage;
 
     // Ommaviy yuklash
     public static volatile int bulkLimit;
+
+    // Sevgili chati (roziliq asosida — ikki tomon ham oddiy Telegram chatini ko'radi)
+    public static volatile long partnerId;
 
     private static volatile boolean loaded;
 
@@ -70,10 +82,14 @@ public final class ParvozConfig {
             ghostTyping = p.getBoolean("ghost_typing", false);
             ghostStories = p.getBoolean("ghost_stories", false);
             antiDelete = p.getBoolean("anti_delete", true);
+            aiProvider = p.getString("ai_provider", PROVIDER_GEMINI);
             aiKey = p.getString("ai_key", "");
             aiModel = p.getString("ai_model", DEFAULT_AI_MODEL);
+            groqKey = p.getString("groq_key", "");
+            groqModel = p.getString("groq_model", DEFAULT_GROQ_MODEL);
             aiLanguage = p.getString("ai_language", "o'zbek");
             bulkLimit = p.getInt("bulk_limit", 300);
+            partnerId = p.getLong("partner_id", 0);
             loaded = true;
         }
     }
@@ -122,6 +138,10 @@ public final class ParvozConfig {
             value = "";
         }
         switch (key) {
+            case "ai_provider":
+                aiProvider = PROVIDER_GROQ.equals(value) ? PROVIDER_GROQ : PROVIDER_GEMINI;
+                value = aiProvider;
+                break;
             case "ai_key":
                 aiKey = value;
                 break;
@@ -129,12 +149,43 @@ public final class ParvozConfig {
                 aiModel = value.isEmpty() ? DEFAULT_AI_MODEL : value;
                 value = aiModel;
                 break;
+            case "groq_key":
+                groqKey = value;
+                break;
+            case "groq_model":
+                groqModel = value.isEmpty() ? DEFAULT_GROQ_MODEL : value;
+                value = groqModel;
+                break;
             case "ai_language":
                 aiLanguage = value.isEmpty() ? "o'zbek" : value;
                 value = aiLanguage;
                 break;
         }
         prefs().edit().putString(key, value).apply();
+    }
+
+    public static boolean isGroq() {
+        load();
+        return PROVIDER_GROQ.equals(aiProvider);
+    }
+
+    /** Tanlangan provayderning kaliti kiritilganmi. */
+    public static String activeKey() {
+        load();
+        return isGroq() ? groqKey : aiKey;
+    }
+
+    // --------------------------------------------------------------- Sevgili chati
+
+    public static boolean isPartner(long dialogId) {
+        load();
+        return partnerId != 0 && dialogId == partnerId;
+    }
+
+    public static void setPartner(long dialogId) {
+        load();
+        partnerId = dialogId;
+        prefs().edit().putLong("partner_id", dialogId).apply();
     }
 
     public static void setBulkLimit(int value) {

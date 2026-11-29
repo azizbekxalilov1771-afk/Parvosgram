@@ -1,6 +1,6 @@
-# Parvoz
+# Sevgigram
 
-Parvoz — Telegram'ning norasmiy Android klienti. U rasmiy [Telegram Android](https://github.com/DrKLO/Telegram) kodi (13.3.1) asosida qurilgan va Telegram FZ-LLC bilan bog'liq emas. Kod GNU GPL v2 litsenziyasi bilan tarqatiladi.
+Sevgigram (kod nomi: Parvoz) — Telegram'ning norasmiy Android klienti. U rasmiy [Telegram Android](https://github.com/DrKLO/Telegram) kodi (13.3.1) asosida qurilgan va Telegram FZ-LLC bilan bog'liq emas. Kod GNU GPL v2 litsenziyasi bilan tarqatiladi.
 
 ## Qo'shimcha funksiyalar
 
@@ -10,7 +10,8 @@ Hammasi **Sozlamalar → Parvoz** bo'limida yoqiladi va o'chiriladi.
 |---|---|
 | Ghost rejim | Serverga "o'qildi" belgisi, online holati, "yozmoqda…" va hikoya ko'rilgani yuborilmaydi. Har bir band alohida yoqiladi. |
 | O'chirilgan xabarlar | Suhbatdosh o'chirgan xabar chatda qoladi va vaqti yonida "🗑 o'chirildi" deb ko'rinadi. Oldindan yuklangan rasm va videolar ham saqlanib qoladi. |
-| AI yordamchi | Xabar ustiga bosib turing: "AI: tarjima" va "AI: javob taklifi". Chat menyusida "AI: chat xulosasi" bor. Google Gemini orqali ishlaydi, kalitni o'zingiz kiritasiz. |
+| AI yordamchi | Xabar ustiga bosib turing: "AI: tarjima" va "AI: javob taklifi". Chat menyusida "AI: chat xulosasi" bor. **Google Gemini yoki Groq** orqali ishlaydi — provayderni sozlamada tanlaysiz, kalitni o'zingiz kiritasiz. |
+| Sevgili chati | Bir chatni "sevgili" deb belgilaysiz: ro'yxatda ❤ bilan chiqadi va tepaga qadaladi. O'sha chat menyusida "❤ Sog'indim" va "📍 Jonli joylashuv" bo'ladi. Jonli joylashuv — Telegram'ning oddiy, ikki tomon ko'radigan, istalgan payt o'chiriladigan imkoniyati. |
 | Ommaviy yuklash | Chat menyusidagi "Barcha mediani yuklash" chatdagi rasm va videolarni Pictures/Parvoz va Movies/Parvoz papkalariga saqlaydi. |
 | Dizayn | O'z belgisi (qaldirg'och), firuza rang va birinchi ishga tushirishda o'zbek tili. |
 

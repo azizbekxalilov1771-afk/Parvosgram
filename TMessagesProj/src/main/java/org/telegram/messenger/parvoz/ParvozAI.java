@@ -37,6 +37,7 @@ import java.util.ArrayList;
 public final class ParvozAI {
 
     private static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/";
+    private static final String GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
     private static final int MAX_TRANSCRIPT_CHARS = 14000;
     private static final int MAX_SUMMARY_MESSAGES = 200;
 
@@ -205,12 +206,15 @@ public final class ParvozAI {
 
     private static boolean ensureKey(BaseFragment fragment) {
         ParvozConfig.load();
-        if (!TextUtils.isEmpty(ParvozConfig.aiKey)) {
+        if (!TextUtils.isEmpty(ParvozConfig.activeKey())) {
             return true;
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
         builder.setTitle("AI kaliti kerak");
-        builder.setMessage("AI yordamchi Google Gemini orqali ishlaydi. aistudio.google.com/apikey sahifasidan bepul kalit oling va uni Sozlamalar → Parvoz → AI kaliti bo'limiga kiriting.");
+        String where = ParvozConfig.isGroq()
+                ? "AI yordamchi Groq orqali ishlaydi. console.groq.com/keys sahifasidan bepul kalit oling"
+                : "AI yordamchi Google Gemini orqali ishlaydi. aistudio.google.com/apikey sahifasidan bepul kalit oling";
+        builder.setMessage(where + " va uni Sozlamalar → " + ParvozConfig.APP_NAME + " → AI kaliti bo'limiga kiriting.");
         builder.setPositiveButton("Sozlamalarni ochish", (dialog, which) -> fragment.presentFragment(new ParvozSettingsActivity()));
         builder.setNegativeButton("Bekor qilish", null);
         fragment.showDialog(builder.create());
@@ -264,35 +268,54 @@ public final class ParvozAI {
 
     // ------------------------------------------------------------------ tarmoq
 
-    /** Fon oqimida so'rov yuboradi, natijani UI oqimiga qaytaradi. */
+    /** Fon oqimida so'rov yuboradi, natijani UI oqimiga qaytaradi. Provayderga qarab Gemini yoki Groq. */
     public static void request(String systemInstruction, String userText, ResultCallback callback) {
         ParvozConfig.load();
-        final String key = ParvozConfig.aiKey;
-        final String model = TextUtils.isEmpty(ParvozConfig.aiModel) ? ParvozConfig.DEFAULT_AI_MODEL : ParvozConfig.aiModel;
+        final boolean groq = ParvozConfig.isGroq();
+        final String key = groq ? ParvozConfig.groqKey : ParvozConfig.aiKey;
+        final String model = groq
+                ? (TextUtils.isEmpty(ParvozConfig.groqModel) ? ParvozConfig.DEFAULT_GROQ_MODEL : ParvozConfig.groqModel)
+                : (TextUtils.isEmpty(ParvozConfig.aiModel) ? ParvozConfig.DEFAULT_AI_MODEL : ParvozConfig.aiModel);
         Utilities.globalQueue.postRunnable(() -> {
             String result = null;
             String error = null;
             HttpURLConnection connection = null;
             try {
+                URL url;
                 JSONObject body = new JSONObject();
-                if (!TextUtils.isEmpty(systemInstruction)) {
-                    JSONObject sys = new JSONObject();
-                    sys.put("parts", new JSONArray().put(new JSONObject().put("text", systemInstruction)));
-                    body.put("systemInstruction", sys);
+                if (groq) {
+                    JSONArray messages = new JSONArray();
+                    if (!TextUtils.isEmpty(systemInstruction)) {
+                        messages.put(new JSONObject().put("role", "system").put("content", systemInstruction));
+                    }
+                    messages.put(new JSONObject().put("role", "user").put("content", userText));
+                    body.put("model", model);
+                    body.put("messages", messages);
+                    url = new URL(GROQ_ENDPOINT);
+                } else {
+                    if (!TextUtils.isEmpty(systemInstruction)) {
+                        JSONObject sys = new JSONObject();
+                        sys.put("parts", new JSONArray().put(new JSONObject().put("text", systemInstruction)));
+                        body.put("systemInstruction", sys);
+                    }
+                    JSONObject content = new JSONObject();
+                    content.put("role", "user");
+                    content.put("parts", new JSONArray().put(new JSONObject().put("text", userText)));
+                    body.put("contents", new JSONArray().put(content));
+                    url = new URL(ENDPOINT + URLEncoder.encode(model, "UTF-8") + ":generateContent");
                 }
-                JSONObject content = new JSONObject();
-                content.put("role", "user");
-                content.put("parts", new JSONArray().put(new JSONObject().put("text", userText)));
-                body.put("contents", new JSONArray().put(content));
 
-                URL url = new URL(ENDPOINT + URLEncoder.encode(model, "UTF-8") + ":generateContent");
                 connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("POST");
                 connection.setConnectTimeout(20000);
                 connection.setReadTimeout(90000);
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                connection.setRequestProperty("x-goog-api-key", key);
+                if (groq) {
+                    connection.setRequestProperty("Authorization", "Bearer " + key);
+                } else {
+                    connection.setRequestProperty("x-goog-api-key", key);
+                }
                 byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
                 try (OutputStream os = connection.getOutputStream()) {
                     os.write(payload);
@@ -301,9 +324,9 @@ public final class ParvozAI {
                 InputStream is = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
                 String response = readAll(is);
                 if (code < 200 || code >= 300) {
-                    error = describeError(code, response, model);
+                    error = describeError(code, response, model, groq);
                 } else {
-                    result = parseText(response);
+                    result = groq ? parseGroq(response) : parseText(response);
                     if (TextUtils.isEmpty(result)) {
                         error = "AI bo'sh javob qaytardi. Ehtimol xabar xavfsizlik filtri tufayli bloklangan.";
                     }
@@ -320,6 +343,16 @@ public final class ParvozAI {
             final String finalError = error;
             AndroidUtilities.runOnUIThread(() -> callback.onResult(finalResult, finalError));
         });
+    }
+
+    private static String parseGroq(String response) throws Exception {
+        JSONObject json = new JSONObject(response);
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) {
+            return null;
+        }
+        JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+        return message == null ? null : message.optString("content", "");
     }
 
     private static String readAll(InputStream is) throws Exception {
@@ -362,21 +395,24 @@ public final class ParvozAI {
         return sb.toString();
     }
 
-    private static String describeError(int code, String response, String model) {
+    private static String describeError(int code, String response, String model, boolean groq) {
         String message = null;
         try {
             JSONObject json = new JSONObject(response);
-            JSONObject err = json.optJSONObject("error");
-            if (err != null) {
-                message = err.optString("message", null);
+            Object errObj = json.opt("error");
+            if (errObj instanceof JSONObject) {
+                message = ((JSONObject) errObj).optString("message", null);
+            } else if (errObj instanceof String) {
+                message = (String) errObj;
             }
         } catch (Throwable ignore) {
         }
+        final String settings = "Sozlamalar → " + ParvozConfig.APP_NAME;
         String hint;
         if (code == 400 || code == 401 || code == 403) {
-            hint = "Kalit noto'g'ri yoki faol emas. Sozlamalar → Parvoz → AI kalitini tekshiring.";
+            hint = "Kalit noto'g'ri yoki faol emas. " + settings + " → AI kalitini tekshiring.";
         } else if (code == 404) {
-            hint = "\"" + model + "\" modeli topilmadi. Sozlamalar → Parvoz → AI modeli bo'limida boshqa model nomini kiriting.";
+            hint = "\"" + model + "\" modeli topilmadi. " + settings + " → AI modeli bo'limida boshqa model nomini kiriting.";
         } else if (code == 429) {
             hint = "So'rovlar limiti tugadi. Birozdan keyin qayta urinib ko'ring.";
         } else {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="AppName">Parvoz</string>
-    <string name="AppNameBeta">Parvoz Beta</string>
+    <string name="AppName">Sevgigram</string>
+    <string name="AppNameBeta">Sevgigram Beta</string>
     <string name="LanguageName">Português (Brasil)</string>
     <string name="English">Inglês</string>
     <string name="LanguageNameInEnglish">Portuguese (Brazil)</string>

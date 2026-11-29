@@ -2437,6 +2437,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 nameString = ((String) nameString).replace('\n', ' ');
             }
             CharSequence nameStringFinal = nameString;
+            // Sevgigram: sevgili chati nomidan oldin yurak
+            if (org.telegram.messenger.parvoz.ParvozConfig.isPartner(currentDialogId)) {
+                nameStringFinal = new android.text.SpannableStringBuilder("❤ ").append(nameStringFinal);
+            }
             if (nameLayoutEllipsizeByGradient) {
                 nameLayoutFits = nameStringFinal.length() == TextUtils.ellipsize(nameStringFinal, Theme.dialogs_namePaint[paintIndex], ellipsizeWidth, TextUtils.TruncateAt.END).length();
                 ellipsizeWidth += dp(48);
