@@ -1302,6 +1302,10 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
 
+    // Parvoz
+    public final static int OPTION_PARVOZ_AI_TRANSLATE = 1771;
+    public final static int OPTION_PARVOZ_AI_REPLY = 1772;
+
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
             NotificationCenter.threadMessagesRead,
@@ -1731,6 +1735,10 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
+
+    // Parvoz
+    private final static int parvoz_ai_summary = 1771;
+    private final static int parvoz_download_all = 1772;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -2908,6 +2916,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.didLoadSendAsPeers)
             .add(NotificationCenter.closeChatActivity)
             .add(NotificationCenter.messagesDeleted)
+            .add(NotificationCenter.parvozMessagesMarkedDeleted)
             .add(NotificationCenter.historyCleared)
             .add(NotificationCenter.messageReceivedByServer)
             .add(NotificationCenter.messageReceivedByAck)
@@ -3794,6 +3803,10 @@ public class ChatActivity extends BaseFragment implements
                     createDeleteMessagesAlert(null, null);
                 } else if (id == forward) {
                     openForward(true);
+                } else if (id == parvoz_ai_summary) {
+                    org.telegram.messenger.parvoz.ParvozAI.summarizeChat(ChatActivity.this, currentAccount, messages);
+                } else if (id == parvoz_download_all) {
+                    org.telegram.messenger.parvoz.ParvozDownloader.start(ChatActivity.this, currentAccount, dialog_id, isPeerNoForwards());
                 } else if (id == share) {
                     share();
                 } else if (id == open_direct) {
@@ -4416,6 +4429,11 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
+            // Parvoz
+            headerItem.lazilyAddSubItem(parvoz_ai_summary, R.drawable.msg_bot, "AI: chat xulosasi");
+            if (currentEncryptedChat == null) {
+                headerItem.lazilyAddSubItem(parvoz_download_all, R.drawable.msg_download, "Barcha mediani yuklash");
+            }
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }
@@ -23183,6 +23201,19 @@ public class ChatActivity extends BaseFragment implements
             if (updated && chatAdapter != null) {
                 chatAdapter.notifyDataSetChanged(false);
             }
+        } else if (id == NotificationCenter.parvozMessagesMarkedDeleted) {
+            // Parvoz: o'chirildi deb belgilangan xabarlar yonidagi yozuvni yangilash
+            if (chatListView != null) {
+                for (int a = 0, count = chatListView.getChildCount(); a < count; a++) {
+                    View child = chatListView.getChildAt(a);
+                    if (child instanceof ChatMessageCell) {
+                        ChatMessageCell cell = (ChatMessageCell) child;
+                        if (org.telegram.messenger.parvoz.ParvozDeleted.isDeleted(cell.getMessageObject())) {
+                            cell.forceResetMessageObject();
+                        }
+                    }
+                }
+            }
         } else if (id == NotificationCenter.messagesDeleted) {
             boolean scheduled = (Boolean) args[2];
             if (scheduled != (chatMode == MODE_SCHEDULED)) {
@@ -35416,6 +35447,18 @@ public class ChatActivity extends BaseFragment implements
                 }, getResourceProvider(), AlertsCreator.SUGGEST_DATE_PICKER_MODE_EDIT).show(), AmountUtils.Amount.of(suggestedPost != null ? suggestedPost.price : null), !ChatObject.canManageMonoForum(currentAccount, getDialogId()));
                 break;
             }
+            case OPTION_PARVOZ_AI_TRANSLATE:
+            case OPTION_PARVOZ_AI_REPLY: {
+                // Parvoz: AI yordamchi
+                final boolean parvozReply = option == OPTION_PARVOZ_AI_REPLY;
+                org.telegram.messenger.parvoz.ParvozAI.onMessageAction(this, selectedObject, parvozReply, parvozText -> {
+                    if (chatActivityEnterView != null) {
+                        chatActivityEnterView.setFieldText(parvozText);
+                        chatActivityEnterView.openKeyboard();
+                    }
+                });
+                break;
+            }
         }
         selectedObject = null;
         selectedObjectGroup = null;
@@ -47216,6 +47259,22 @@ public class ChatActivity extends BaseFragment implements
             items.add(getString(R.string.WelcomeMessageRevert));
             options.add(OPTION_WELCOME_REVERT);
             icons.add(R.drawable.outline_revert_24);
+        }
+
+        // Parvoz: AI amallari
+        if (type != -1 && type != 0 && chatMode != MODE_SCHEDULED && org.telegram.messenger.parvoz.ParvozAI.canUseOn(selectedObject)) {
+            int insertAt = options.indexOf(OPTION_DELETE);
+            if (insertAt < 0) {
+                insertAt = options.size();
+            }
+            items.add(insertAt, "AI: tarjima");
+            options.add(insertAt, OPTION_PARVOZ_AI_TRANSLATE);
+            icons.add(insertAt, R.drawable.msg_translate);
+            if (!selectedObject.isOutOwner() && chatActivityEnterView != null && (currentChat == null || ChatObject.canSendMessages(currentChat))) {
+                items.add(insertAt + 1, "AI: javob taklifi");
+                options.add(insertAt + 1, OPTION_PARVOZ_AI_REPLY);
+                icons.add(insertAt + 1, R.drawable.msg_bot);
+            }
         }
     }
 

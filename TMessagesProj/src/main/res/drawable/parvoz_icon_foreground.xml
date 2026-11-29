@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Parvoz ilova belgisi: qaldirg'och va yulduz -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M23,53 C33,39.5 46.5,39 54,55 C61.5,39 75,39.5 85,53 C74.5,48.5 63,52.5 54,69 C45,52.5 33.5,48.5 23,53 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72,28.5 L73.5,32.5 L77.5,34 L73.5,35.5 L72,39.5 L70.5,35.5 L66.5,34 L70.5,32.5 Z" />
+</vector>

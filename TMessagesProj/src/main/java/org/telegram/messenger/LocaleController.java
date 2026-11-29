@@ -1470,6 +1470,10 @@ public class LocaleController {
     }
 
     private String getStringInternal(String key, String fallback, int res) {
+        // Parvoz: bulutdagi tarjimalar ilova nomini "Telegram" qilib qo'ymasligi uchun
+        if ((res != 0 && (res == R.string.AppName || res == R.string.AppNameBeta)) || "AppName".equals(key)) {
+            return org.telegram.messenger.parvoz.ParvozConfig.APP_NAME;
+        }
         final String value = getStringV2(key, res, fallback);
         if (value == null) {
             return "LOC_ERR:" + key;
@@ -3443,6 +3447,8 @@ public class LocaleController {
                     if (applyCurrent) {
                         applyLanguage(currentLocaleInfo, true, false, currentAccount);
                     }
+                    // Parvoz: birinchi ishga tushirishda o'zbek tili
+                    org.telegram.messenger.parvoz.ParvozConfig.maybeApplyUzbek(currentAccount);
                 });
             }
         }, ConnectionsManager.RequestFlagWithoutLogin);

@@ -19144,6 +19144,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogs_read_outbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateDeleteMessages) {
                 TL_update.TL_updateDeleteMessages update = (TL_update.TL_updateDeleteMessages) baseUpdate;
+                // Parvoz: boshqalar o'chirgan xabarni lokal bazada qoldiramiz va belgilab qo'yamiz
+                if (org.telegram.messenger.parvoz.ParvozDeleted.keep(currentAccount, 0, update.messages)) {
+                    continue;
+                }
                 if (deletedMessages == null) {
                     deletedMessages = new LongSparseArray<>();
                 }
@@ -19672,6 +19676,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 TL_update.TL_updateDeleteChannelMessages update = (TL_update.TL_updateDeleteChannelMessages) baseUpdate;
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(baseUpdate + " channelId = " + update.channel_id);
+                }
+                // Parvoz: boshqalar o'chirgan xabarni lokal bazada qoldiramiz va belgilab qo'yamiz
+                if (org.telegram.messenger.parvoz.ParvozDeleted.keep(currentAccount, -update.channel_id, update.messages)) {
+                    continue;
                 }
                 if (deletedMessages == null) {
                     deletedMessages = new LongSparseArray<>();

@@ -4194,7 +4194,11 @@ public class Theme {
             for (ThemeInfo info : themesDict.values()) {
                 if (info.assetName != null && info.accentBaseColor != 0) {
                     String accents = themeConfig.getString("accents_" + info.assetName, null);
-                    info.currentAccentId = themeConfig.getInt("accent_current_" + info.assetName, info.firstAccentIsDefault ? DEFALT_THEME_ACCENT_ID : 0);
+                    // Parvoz: yangi o'rnatishda "Blue" va "Dark Blue" uchun firuza accent
+                    final int parvozDefaultAccent = ("bluebubbles.attheme".equals(info.assetName) || "darkblue.attheme".equals(info.assetName))
+                            ? org.telegram.messenger.parvoz.ParvozConfig.DEFAULT_ACCENT_ID
+                            : (info.firstAccentIsDefault ? DEFALT_THEME_ACCENT_ID : 0);
+                    info.currentAccentId = themeConfig.getInt("accent_current_" + info.assetName, parvozDefaultAccent);
                     ArrayList<ThemeAccent> newAccents = new ArrayList<>();
                     if (!TextUtils.isEmpty(accents)) {
                         try {

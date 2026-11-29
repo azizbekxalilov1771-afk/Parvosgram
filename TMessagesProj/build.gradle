@@ -114,6 +114,35 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
+// Parvoz: api_id/api_hash va boshqa build parametrlari.
+// Muhit o'zgaruvchisi (GitHub Actions secrets) yoki -PTG_API_ID=... / local.properties orqali beriladi.
+def parvozProp(String name, String fallback) {
+    def env = System.getenv(name)
+    if (env != null && !env.trim().isEmpty()) {
+        return env.trim()
+    }
+    if (project.hasProperty(name)) {
+        return project.property(name).toString().trim()
+    }
+    def local = getProps(name)
+    if (local != null && !local.toString().trim().isEmpty()) {
+        return local.toString().trim()
+    }
+    return fallback
+}
+def parvozApiId = parvozProp("TG_API_ID", "0")
+if (!(parvozApiId ==~ /\d+/)) {
+    throw new GradleException("TG_API_ID raqam bo'lishi kerak (my.telegram.org dan oling)")
+}
+def parvozApiHash = parvozProp("TG_API_HASH", "")
+if (!(parvozApiHash ==~ /[0-9a-fA-F]*/)) {
+    throw new GradleException("TG_API_HASH noto'g'ri formatda")
+}
+def parvozRepo = System.getenv("GITHUB_REPOSITORY")
+def parvozUpdateUrl = parvozRepo != null && !parvozRepo.isEmpty() ? "https://github.com/" + parvozRepo + "/releases" : "https://github.com/DrKLO/Telegram"
+def parvozAbi = parvozProp("PARVOZ_ABI", "")
+def parvozCcache = System.getenv("PARVOZ_CCACHE") == "1"
+
 android {
     compileSdkVersion 36
     buildToolsVersion '36.0.0'
@@ -152,10 +181,23 @@ android {
 
         multiDexEnabled true
 
+        buildConfigField "int", "PARVOZ_API_ID", parvozApiId
+        buildConfigField "String", "PARVOZ_API_HASH", "\"" + parvozApiHash + "\""
+        buildConfigField "String", "PARVOZ_UPDATE_URL", "\"" + parvozUpdateUrl + "\""
+
+        if (!parvozAbi.isEmpty()) {
+            ndk {
+                abiFilters(*parvozAbi.split(","))
+            }
+        }
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                if (parvozCcache) {
+                    arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                }
                 targets 'tmessages.49', 'twidget'
             }
         }
